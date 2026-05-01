@@ -15,15 +15,21 @@ from src.utils.video_utils import fps_set, draw_ui
 from src.utils.storage_utils import save_to_csv
 
 def main():
+    source = 0
     if not validate_config():
-        print("Error: Configuración .env incompleta.")
-        return
+        print("Configuración .env incompleta. Usando cámara USB 0 por defecto.")
+    else:
+        source = f"rtsp://{RTSP_USER}:{RTSP_PASS}@{HOSTNAME}/cam/realmonitor?channel={RTSP_CAM}&subtype={TYPE_VIDEO}"
 
-    rtsp_url = f"rtsp://{RTSP_USER}:{RTSP_PASS}@{HOSTNAME}/cam/realmonitor?channel={RTSP_CAM}&subtype={TYPE_VIDEO}"
-    cap = cv2.VideoCapture(rtsp_url)
+    cap = cv2.VideoCapture(source)
+
+    if not cap.isOpened() and source != 0:
+        print(f"Error: No se puede abrir el video en {source}. Intentando cámara USB 0...")
+        source = 0
+        cap = cv2.VideoCapture(source)
 
     if not cap.isOpened():
-        print(f"Error: No se puede abrir el video en {rtsp_url}")
+        print("Error: No se pudo abrir ninguna fuente de video.")
         return
 
     detector = YOLODetector()
