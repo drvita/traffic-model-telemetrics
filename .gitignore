@@ -3,3 +3,5 @@
 /venv/
 *.pt
 .DS_*
+clips/clip_20260806_000221.mov
+eventos_detectados.log
