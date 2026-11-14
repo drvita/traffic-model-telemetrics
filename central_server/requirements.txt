@@ -1,0 +1,31 @@
+# Core API & WebSockets
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+
+# Seguridad & Auth
+pyjwt>=2.9.0
+passlib[bcrypt]>=1.7.4
+
+# Persistencia & Vectores
+sqlalchemy[asyncio]>=2.0.35
+asyncpg>=0.30.0
+psycopg[binary]>=3.2.0
+pgvector>=0.3.5
+alembic>=1.14.0
+
+# Colas & Cache
+redis>=5.2.0
+
+# Visión & Inferencia Biométrica ONNX (Fase 2)
+onnxruntime>=1.19.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0
+pillow>=10.4.0
+
+# Testing & Linting
+pytest>=8.3.0
+httpx>=0.27.0
+ruff>=0.7.0

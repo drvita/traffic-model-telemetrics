@@ -1,79 +1,32 @@
-# Traffic Model Telemetrics (Rec-Cam)
+# Rec-Cam — Plataforma de Videovigilancia Inteligente Híbrida (Edge + Central HITL)
 
-Sistema profesional de telemetría de tráfico utilizando visión artificial con YOLOv11. Este proyecto permite monitorear flujos vehiculares y peatonales a través de cámaras RTSP o USB, registrando entradas en zonas específicas y exportando los datos a CSV para su posterior análisis.
+Monorepo preparado para el desarrollo escalonado de un sistema comercial de monitoreo multi-cliente en dos fases:
+- **Fase 1 (50% Agente / 50% Humano - HITL):** La Raspberry Pi 5 en casa del cliente filtra movimiento con OpenCV y valida presencia humana localmente con **YOLO11n**, enviando ráfagas HD (1 FPS x 15s) al servidor central para que un operador valide desde la consola PWA y pueda conectarse en vivo.
+- **Fase 2 (Asistencia Biométrica e Intenciones):** El servidor central procesa las ráfagas en colas Redis (2 a 8 workers) con modelos ONNX (`det_500m.onnx`, `2.7_80x80_MiniFASNetV2.onnx`, `w600k_mbf.onnx`) + `pgvector`, silenciando rostros de confianza, almacenando desconocidos para búsqueda entre cámaras y alertando ante evasión de rostro (15s) o indicios de amenaza.
 
-## Características
+## Estructura del Monorepo
 
-- **Detección y Tracking**: Utiliza YOLOv11 para seguimiento persistente de objetos.
-- **Zonificación**: Define múltiples áreas de interés (Zona A, Zona B) para detectar el sentido del movimiento.
-- **Detección de Hardware**: Ajusta automáticamente el modelo (Small vs Nano) dependiendo de si se ejecuta en Mac o Raspberry Pi.
-- **Modo Headless**: Configurable para ejecutarse sin interfaz gráfica en servidores o sistemas embebidos.
-- **Skip Frames**: Optimización de recursos procesando solo cuadros intercalados.
-- **Respaldo USB**: Si la configuración RTSP falla o es incompleta, el sistema intenta usar la cámara USB por defecto.
+| Servicio / Carpeta | Tecnología | Puerto | Documentación |
+| :--- | :--- | :--- | :--- |
+| `edge_client/` | Python, OpenCV, YOLO11n (ARM64 / RPi 5) | — | [PLAN](edge_client/docs/PLAN.md) · [RESPONSABILIDADES](edge_client/docs/RESPONSABILIDADES.md) |
+| `central_server/` | FastAPI, SQLAlchemy Async, ONNX Runtime | `8000` | [PLAN](central_server/docs/PLAN.md) · [RESPONSABILIDADES](central_server/docs/RESPONSABILIDADES.md) |
+| `central_dashboard/` | Next.js 16 PWA (UI obligatoria vía **Stitch MCP**) | `3000` | [PLAN](central_dashboard/docs/PLAN.md) · [RESPONSABILIDADES](central_dashboard/docs/RESPONSABILIDADES.md) |
+| `postgres` | `pgvector/pgvector:pg15` | `5432` | [init.sql](infra/postgres/init.sql) |
+| `redis` | `redis:7.2-alpine` | `6379` | — |
 
-## Estructura del Proyecto
-
-```text
-rec-cam/
-├── src/
-│   ├── config/settings.py  # Configuraciones globales
-│   ├── core/
-│   │   ├── detector.py     # Lógica de YOLO
-│   │   └── tracker.py      # Lógica de seguimiento y zonas
-│   ├── utils/
-│   │   ├── video_utils.py  # Herramientas de dibujo y FPS
-│   │   └── storage_utils.py # Persistencia en CSV
-│   └── main.py             # Punto de entrada
-├── data/                   # Archivos de salida (CSV)
-├── .env                    # Variables de entorno
-├── requirements.txt        # Dependencias
-└── README.md
-```
-
-## Instalación
-
-1. Clona el repositorio.
-2. Crea un entorno virtual:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # En Mac/Linux
-   ```
-3. Instala las dependencias:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-## Configuración
-
-Crea un archivo `.env` en la raíz con las siguientes variables:
-
-```env
-# Configuración RTSP
-RTSP_HOSTNAME=tu_ip
-RTSP_TYPE_VIDEO=1
-RTSP_USER=tu_usuario
-RTSP_PASS=tu_password
-RTSP_CAM=6
-
-# Configuración de Rendimiento
-SKIP_FRAMES=0         # 0 o 1 para procesar todo, >1 para saltar frames
-CONF_THRESHOLD=0.25   # Umbral de confianza
-APP_ENV=development   # development o production
-SHOW_VIDEO=true       # true o false
-```
-
-## Ejecución
-
-Para iniciar el sistema:
+## Arranque de Infraestructura Base
 
 ```bash
-python src/main.py
+cp .env.example .env
+cp edge_client/.env.example edge_client/.env   # o mantener tus credenciales Dahua existentes
+docker compose up -d postgres redis
+# Para levantar toda la pila preparada:
+docker compose up --build -d
 ```
 
-- En modo video: Presiona **'q'** para salir y guardar datos.
-- En modo headless: Usa **Ctrl+C** para terminar el proceso de forma segura.
+## Desarrollo con Agentes (Software Factory Harness)
 
-## Datos de Salida
-
-Los resultados se guardan en `data/tracked.csv` con el siguiente formato:
-`unique_id, category, zone, timestamp`
+Este repositorio implementa el protocolo de **Fábrica de Desarrollo Agéntica**:
+- Punto de entrada para agentes: [AGENTS.md](AGENTS.md)
+- Reglas de operación y triage: [.agents/rules/harness-protocol.md](.agents/rules/harness-protocol.md)
+- Grafo de memoria operativa (ignorado en git): `02-docs/INDEX.md`

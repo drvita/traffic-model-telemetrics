@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+data/edge_buffer.db*
+data/spool/
+clips/*.mov
+clips/*.dav
+*.log

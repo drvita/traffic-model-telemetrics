@@ -1,0 +1,18 @@
+[Unit]
+Description=Rec-Cam Edge Client (Raspberry Pi 5 Vision & Offline Buffer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/rec-cam/edge_client
+ExecStart=/opt/rec-cam/edge_client/deploy/start-and-update.sh
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,30 @@
+# Memoria operativa, especificaciones y evidencias del harness agéntico
+02-docs/
+
+# Variables de entorno y credenciales locales
 .env*
-/data/
+!.env.example
+!edge_client/.env.example
+
+# Entornos virtuales, Python y modelos pesados
 /venv/
+**/venv/
+**/__pycache__/
+*.pyc
 *.pt
+*.onnx
+*.log
+
+# Medios y salidas locales de pruebas
+edge_client/data/
+edge_client/clips/*.mov
+edge_client/clips/*.dav
+central_server/storage/
+
+# Frontend Next.js (central_dashboard)
+**/node_modules/
+**/.next/
+central_dashboard/out/
+
+# Sistema operativo
 .DS_*
-clips/clip_20260806_000221.mov
-eventos_detectados.log

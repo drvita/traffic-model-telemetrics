@@ -1,0 +1,7 @@
+opencv-python
+numpy
+ultralytics
+python-dotenv
+requests
+pytest
+

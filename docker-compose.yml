@@ -1,0 +1,140 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: reccam-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reccam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reccam_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-reccam_central}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-reccam} -d ${POSTGRES_DB:-reccam_central}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reccam_net
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: reccam-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reccam_net
+
+  central_server:
+    build:
+      context: ./central_server
+      dockerfile: Dockerfile
+    container_name: reccam-central-server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-reccam}:${POSTGRES_PASSWORD:-reccam_dev_password}@postgres:5432/${POSTGRES_DB:-reccam_central}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_change_this_secret_key}
+      APP_ENV: ${APP_ENV:-development}
+      SEED_DEV_DATA: ${SEED_DEV_DATA:-true}
+      STORAGE_DIR: /app/storage/events
+    ports:
+      - "${CENTRAL_SERVER_PORT:-8000}:8000"
+    volumes:
+      - ./central_server:/app
+      - central_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - reccam_net
+
+  central_dashboard:
+    build:
+      context: ./central_dashboard
+      dockerfile: Dockerfile
+    container_name: reccam-central-dashboard
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8000/ws/operator}
+      INTERNAL_API_URL: http://central_server:8000
+    ports:
+      - "${CENTRAL_DASHBOARD_PORT:-3000}:3000"
+    volumes:
+      - ./central_dashboard:/app
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      central_server:
+        condition: service_healthy
+    networks:
+      - reccam_net
+
+  edge_client:
+    build:
+      context: ./edge_client
+      dockerfile: Dockerfile
+    container_name: reccam-edge-client
+    restart: unless-stopped
+    env_file:
+      - ./edge_client/.env
+    environment:
+      CENTRAL_API_URL: http://central_server:8000
+      APP_ENV: ${APP_ENV:-production}
+      SHOW_VIDEO: "false"
+      EDGE_HEALTH_PORT: "8001"
+    ports:
+      - "${EDGE_CLIENT_PORT:-8001}:8001"
+    volumes:
+      - ./edge_client:/app
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      central_server:
+        condition: service_healthy
+    networks:
+      - reccam_net
+
+volumes:
+  pgdata:
+  redisdata:
+  central_storage:
+
+networks:
+  reccam_net:
+    driver: bridge

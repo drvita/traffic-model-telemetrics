@@ -1,0 +1,13 @@
+{
+  "name": "central-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Consola PWA Next.js 16 para operadores HITL de Rec-Cam (UI obligatoria vía Stitch MCP)",
+  "type": "module",
+  "scripts": {
+    "dev": "node run.mjs",
+    "start": "node run.mjs",
+    "lint": "echo 'Pendiente inicializar Next.js 16 tras diseño en Stitch MCP'",
+    "build": "echo 'Pendiente inicializar Next.js 16 tras diseño en Stitch MCP'"
+  }
+}
