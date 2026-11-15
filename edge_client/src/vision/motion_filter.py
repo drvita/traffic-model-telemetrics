@@ -49,6 +49,12 @@ class MotionFilter:
         self._collecting_burst = False
         self._burst_buffer: list[np.ndarray] = []
 
+    def reset(self) -> None:
+        """Limpia buffers acumulados tras cerrar un evento y reinicia la ventana de debounce."""
+        self._collecting_burst = False
+        self._burst_buffer = []
+        self._last_trigger_ts = float(self._time_fn())
+
     def apply(self, frame: np.ndarray) -> MotionResult:
         """Evalúa un frame entrante y retorna movimiento y ráfaga lista cuando aplica."""
         if frame is None or frame.size == 0:

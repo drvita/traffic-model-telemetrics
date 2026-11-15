@@ -53,6 +53,8 @@ async def process_face_eval_message(
         "IDENTIFIED_INTRUDER",
     }:
         return None
+    if event.status == "PENDING_REVIEW" and not pipeline.is_ready():
+        return None
 
     face_output = None
     if pipeline.is_ready():

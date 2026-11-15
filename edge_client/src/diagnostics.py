@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
@@ -66,7 +67,7 @@ def _resolve_within(base_dir: Path, relative: str | Path) -> Optional[Path]:
         if resolved == base_resolved or base_resolved not in resolved.parents:
             return None
         return resolved
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -84,6 +85,28 @@ def resolve_event_snapshot_path(
         if sugg_base.is_dir() and not sugg_base.is_symlink():
             ev_dir = _resolve_within(sugg_base, event_uuid)
             if ev_dir is not None and ev_dir.is_dir():
+                meta_path = _resolve_within(ev_dir, "meta.json")
+                if meta_path is not None and meta_path.is_file():
+                    try:
+                        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                        frames_meta = meta.get("frames", []) if isinstance(meta, dict) else []
+                        if isinstance(frames_meta, list):
+                            for entry in frames_meta:
+                                if not isinstance(entry, dict) or entry.get("person_present") is not True:
+                                    continue
+                                rel_name = str(entry.get("file") or "").strip()
+                                if not rel_name:
+                                    continue
+                                safe_person = _resolve_within(ev_dir, rel_name)
+                                if (
+                                    safe_person is not None
+                                    and safe_person.is_file()
+                                    and safe_person.suffix.lower() in {".jpg", ".jpeg"}
+                                ):
+                                    return safe_person
+                    except (OSError, ValueError, TypeError, AttributeError):
+                        pass
+
                 primary = _resolve_within(ev_dir, "frame_01.jpg")
                 if primary is not None and primary.is_file():
                     return primary

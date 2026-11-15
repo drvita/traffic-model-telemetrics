@@ -74,6 +74,7 @@ class OfflineQueueManager:
         self.diag_state = diag_state or get_diagnostic_state()
         self._http_lock = threading.Lock()
         self._active_lock = threading.Lock()
+        self._spool_lock = threading.Lock()
         self._active_events: set[str] = set()
 
     def _auth_headers(self) -> dict[str, str]:
@@ -178,6 +179,7 @@ class OfflineQueueManager:
                     "file": frame_name,
                     "captured_at": captured_at,
                     "person_present": bool(person_present),
+                    "is_first": bool(int(sequence_number) == 1),
                     "is_final": bool(is_final),
                     "bbox": bbox,
                     "confidence": round(float(confidence), 4) if confidence is not None else None,
@@ -189,8 +191,7 @@ class OfflineQueueManager:
         except Exception as exc:
             logger.debug("No se pudo guardar frame de sugerencia local: %s", exc)
 
-    def enforce_spool_quota(self, max_bytes: Optional[int] = None) -> int:
-        """Aplica política FIFO eliminando los JPEG más antiguos y actualizando SQLite."""
+    def _enforce_spool_quota_locked(self, max_bytes: Optional[int] = None) -> int:
         if not self.spool_dir.exists():
             return 0
         limit = (
@@ -201,32 +202,44 @@ class OfflineQueueManager:
         if limit <= 0:
             return 0
 
-        files = [
-            p
-            for p in self.spool_dir.iterdir()
-            if p.is_file() and not p.is_symlink() and p.suffix.lower() == ".jpg"
-        ]
-        total_size = sum(p.stat().st_size for p in files)
+        entries: list[tuple[Path, int, float]] = []
+        try:
+            dir_items = list(self.spool_dir.iterdir())
+        except OSError:
+            return 0
+        for p in dir_items:
+            try:
+                if p.is_file() and not p.is_symlink() and p.suffix.lower() == ".jpg":
+                    st = p.stat()
+                    entries.append((p, int(st.st_size), float(st.st_mtime)))
+            except OSError:
+                continue
+
+        total_size = sum(size for _, size, _ in entries)
         if total_size <= limit:
             return 0
 
         active = self._active_snapshot()
-        files.sort(key=lambda p: p.stat().st_mtime)
+        entries.sort(key=lambda item: item[2])
         removed = 0
-        for candidate in files:
+        for candidate, size, _ in entries:
             if total_size <= limit:
                 break
             if any(candidate.name.startswith(f"{uid}_") for uid in active):
                 continue
             try:
-                size = candidate.stat().st_size
-                candidate.unlink()
+                candidate.unlink(missing_ok=True)
                 mark_frame_evicted_by_path(str(candidate), db_path=self.db_path)
                 total_size -= size
                 removed += 1
             except OSError:
                 continue
         return removed
+
+    def enforce_spool_quota(self, max_bytes: Optional[int] = None) -> int:
+        """Aplica política FIFO eliminando los JPEG más antiguos y actualizando SQLite."""
+        with self._spool_lock:
+            return self._enforce_spool_quota_locked(max_bytes=max_bytes)
 
     def save_and_enqueue_frame(
         self,
@@ -249,11 +262,12 @@ class OfflineQueueManager:
             raise ValueError("No se pudo codificar frame a JPEG")
         jpg_bytes = encoded.tobytes()
 
-        self.spool_dir.mkdir(parents=True, exist_ok=True)
-        self.enforce_spool_quota()
-        filename = f"{safe_uuid}_seq{seq:02d}.jpg"
-        file_path = _resolve_within(self.spool_dir, filename)
-        file_path.write_bytes(jpg_bytes)
+        with self._spool_lock:
+            self.spool_dir.mkdir(parents=True, exist_ok=True)
+            self._enforce_spool_quota_locked()
+            filename = f"{safe_uuid}_seq{seq:02d}.jpg"
+            file_path = _resolve_within(self.spool_dir, filename)
+            file_path.write_bytes(jpg_bytes)
 
         enqueue_frame(
             client_event_uuid=safe_uuid,
@@ -349,6 +363,7 @@ class OfflineQueueManager:
             "sequence_number": str(int(sequence_number)),
             "captured_at": captured_at,
             "person_present": "true" if person_present else "false",
+            "is_first": "true" if int(sequence_number) == 1 else "false",
             "is_final": "true" if is_final else "false",
         }
         with self._http_lock:

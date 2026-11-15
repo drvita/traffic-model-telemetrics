@@ -130,6 +130,27 @@ async def create_client_device(
     return EdgeDeviceCreatedOut(**out.model_dump(), api_key=raw_api_key)
 
 
+@router.get("/{client_id}/cameras", response_model=list[CameraOut])
+async def list_client_cameras(
+    client_id: uuid.UUID,
+    _: Annotated[Operator, Depends(get_current_operator)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[CameraOut]:
+    client = await db.get(Client, client_id)
+    if client is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado."
+        )
+    rows = (
+        await db.execute(
+            select(Camera)
+            .where(Camera.client_id == client_id)
+            .order_by(Camera.channel_number.asc())
+        )
+    ).scalars().all()
+    return [CameraOut.model_validate(item) for item in rows]
+
+
 @router.post(
     "/{client_id}/cameras",
     response_model=CameraOut,

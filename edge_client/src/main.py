@@ -9,6 +9,7 @@ from typing import Optional
 import requests
 
 from src.capture.dahua_events import DahuaEvent, DahuaEventSubscriber
+from src.capture.preroll_buffer import PreRollBuffer
 from src.capture.rtsp_reader import RTSPReader
 from src.config.settings import EdgeSettings, load_settings
 from src.diagnostics import DiagnosticState, get_diagnostic_state, safe_diag_call
@@ -87,39 +88,138 @@ class EdgeClientOrchestrator:
         self._burst_executor: Optional[ThreadPoolExecutor] = None
         self._pending_futures: list[Future] = []
         self._futures_lock = threading.Lock()
+        self._camera_state_lock = threading.Lock()
+        self._active_camera_events: dict[int, str] = {}
+        self._camera_cooldown_until: dict[int, float] = {}
+        self._time_fn = time.monotonic
+        pre_roll_seconds = max(0, int(getattr(self.settings, "burst_pre_roll_seconds", 3)))
+        self.preroll_buffers: dict[int, PreRollBuffer] = {
+            ch: PreRollBuffer(
+                seconds=pre_roll_seconds,
+                fps=self.settings.burst_fps,
+                time_fn=lambda: float(self._time_fn()),
+            )
+            for ch in self.readers
+        }
         self._frame_counters: dict[int, int] = {ch: 0 for ch in self.readers}
+
+    def get_active_event_uuid(self, channel: int) -> Optional[str]:
+        """Retorna el identificador de evento activo en curso para un canal, o None."""
+        with self._camera_state_lock:
+            return self._active_camera_events.get(int(channel))
+
+    def is_channel_busy(self, channel: int) -> bool:
+        """Indica si el canal ya tiene una serie de ráfaga humana en transmisión."""
+        with self._camera_state_lock:
+            return int(channel) in self._active_camera_events
+
+    def is_channel_in_cooldown(self, channel: int) -> bool:
+        """Indica si el canal está en ventana de enfriamiento anti-saturación tras una serie."""
+        with self._camera_state_lock:
+            until_ts = self._camera_cooldown_until.get(int(channel), 0.0)
+            return float(self._time_fn()) < until_ts
+
+    def is_camera_within_schedule(self, channel: int) -> bool:
+        """Gancho preparado para reglas horarias por cámara (por defecto activo 24/7)."""
+        _ = channel
+        return True
+
+    def _release_camera_event(
+        self,
+        channel: int,
+        client_event_uuid: str,
+        capped_by_max_frames: bool = False,
+    ) -> None:
+        ch = int(channel)
+        cooldown = (
+            float(getattr(self.settings, "camera_max_cap_cooldown_seconds", 20.0))
+            if capped_by_max_frames
+            else float(getattr(self.settings, "camera_cooldown_seconds", 6.0))
+        )
+        with self._camera_state_lock:
+            if self._active_camera_events.get(ch) == client_event_uuid:
+                self._active_camera_events.pop(ch, None)
+            if cooldown > 0:
+                self._camera_cooldown_until[ch] = float(self._time_fn()) + cooldown
+            motion_filter = self.motion_filters.get(ch)
+            if motion_filter is not None and hasattr(motion_filter, "reset"):
+                motion_filter.reset()
+            preroll_buf = self.preroll_buffers.get(ch)
+            if preroll_buf is not None:
+                preroll_buf.clear()
 
     def _execute_burst(self, detection: HumanDetectionResult) -> None:
         reader = self.readers.get(detection.channel)
+        summary: dict[str, object] = {}
 
         def _hd_provider():
             if reader is not None:
                 return reader.capture_hd_frame()
             return detection.frame
 
-        summary = self.burst_sender.send_burst(
-            detection=detection,
-            hd_frame_provider=_hd_provider,
-            person_presence_fn=self.yolo_worker.evaluate_single_frame,
-        )
-        logger.info(
-            "Evento %s canal #%d finalizado: frames_sent=%s queued=%s early_exit=%s",
-            summary.get("client_event_uuid"),
-            detection.channel,
-            summary.get("frames_sent"),
-            summary.get("frames_queued"),
-            summary.get("early_exit"),
-        )
+        try:
+            summary = self.burst_sender.send_burst(
+                detection=detection,
+                hd_frame_provider=_hd_provider,
+                person_presence_fn=self.yolo_worker.evaluate_single_frame,
+                pre_roll_frames=getattr(detection, "pre_roll_frames", None),
+            )
+            logger.info(
+                "Evento %s canal #%d finalizado: frames_sent=%s queued=%s early_exit=%s extended=%s capped=%s",
+                summary.get("client_event_uuid"),
+                detection.channel,
+                summary.get("frames_sent"),
+                summary.get("frames_queued"),
+                summary.get("early_exit"),
+                summary.get("extended_series"),
+                summary.get("capped_by_max_frames"),
+            )
+        finally:
+            self._release_camera_event(
+                channel=detection.channel,
+                client_event_uuid=detection.client_event_uuid,
+                capped_by_max_frames=bool(summary.get("capped_by_max_frames", False)),
+            )
 
     def _on_human_confirmed(self, detection: HumanDetectionResult) -> None:
-        """Despacha la ráfaga sin bloquear el hilo YOLO cuando el orquestador está corriendo."""
+        """Bloquea un único identificador activo por cámara y despacha la serie sin duplicados."""
+        if self._stop_event.is_set():
+            return
+        ch = int(detection.channel)
+        if not self.is_camera_within_schedule(ch):
+            logger.debug("Canal #%d fuera de horario de monitoreo; descartando evento.", ch)
+            return
+
+        with self._camera_state_lock:
+            now_mono = float(self._time_fn())
+            existing_uuid = self._active_camera_events.get(ch)
+            cooldown_until = self._camera_cooldown_until.get(ch, 0.0)
+            if existing_uuid is not None or now_mono < cooldown_until:
+                logger.debug(
+                    "Canal #%d ya tiene serie activa (%s) o cooldown vigente; omitiendo %s",
+                    ch,
+                    existing_uuid,
+                    detection.client_event_uuid,
+                )
+                return
+            self._active_camera_events[ch] = detection.client_event_uuid
+
         if self._started and self._burst_executor is not None:
-            fut = self._burst_executor.submit(self._execute_burst, detection)
+            try:
+                fut = self._burst_executor.submit(self._execute_burst, detection)
+            except Exception:
+                self._release_camera_event(ch, detection.client_event_uuid, capped_by_max_frames=False)
+                raise
             with self._futures_lock:
                 self._pending_futures = [f for f in self._pending_futures if not f.done()]
                 self._pending_futures.append(fut)
+            fut.add_done_callback(self._discard_done_future)
             return
         self._execute_burst(detection)
+
+    def _discard_done_future(self, fut: Future) -> None:
+        with self._futures_lock:
+            self._pending_futures = [f for f in self._pending_futures if f is not fut and not f.done()]
 
     def wait_pending_bursts(self, timeout: float = 5.0) -> None:
         with self._futures_lock:
@@ -128,8 +228,15 @@ class EdgeClientOrchestrator:
             fut.result(timeout=timeout)
 
     def _on_dahua_event(self, event: DahuaEvent) -> None:
-        reader = self.readers.get(event.camera_channel)
+        ch = int(event.camera_channel)
+        reader = self.readers.get(ch)
         if reader is None:
+            return
+        if (
+            self.is_channel_busy(ch)
+            or self.is_channel_in_cooldown(ch)
+            or not self.is_camera_within_schedule(ch)
+        ):
             return
         frames = []
         for _ in range(max(1, min(3, self.settings.yolo_burst_frames))):
@@ -137,10 +244,16 @@ class EdgeClientOrchestrator:
             if ok and frame is not None:
                 frames.append(frame)
         if frames:
-            self.yolo_worker.submit_burst(channel=event.camera_channel, frames=frames)
+            preroll_buf = self.preroll_buffers.get(ch)
+            pre_roll_snapshot = preroll_buf.snapshot_recent() if preroll_buf is not None else []
+            self.yolo_worker.submit_burst(
+                channel=ch,
+                frames=frames,
+                pre_roll_frames=pre_roll_snapshot,
+            )
 
     def step_channel(self, channel: int) -> bool:
-        """Ejecuta un ciclo de lectura -> MOG2 -> encolado YOLO para un canal."""
+        """Ejecuta un ciclo de lectura -> MOG2 -> pre-roll -> encolado YOLO respetando serie activa y cooldown."""
         reader = self.readers.get(channel)
         motion_filter = self.motion_filters.get(channel)
         if reader is None or motion_filter is None:
@@ -159,6 +272,14 @@ class EdgeClientOrchestrator:
         if self.live_relay.is_active(channel=channel):
             self.live_relay.push_frame(channel, frame)
 
+        if (
+            self.is_channel_busy(channel)
+            or self.is_channel_in_cooldown(channel)
+            or not self.is_camera_within_schedule(channel)
+        ):
+            return True
+
+        preroll_buf = self.preroll_buffers.get(channel)
         motion_res = motion_filter.apply(frame)
         if motion_res.burst_ready and motion_res.burst_frames:
             safe_diag_call(
@@ -167,7 +288,14 @@ class EdgeClientOrchestrator:
                 channel=channel,
                 area_px=getattr(motion_res, "max_area", 0),
             )
-            self.yolo_worker.submit_burst(channel=channel, frames=motion_res.burst_frames)
+            pre_roll_snapshot = preroll_buf.snapshot_recent() if preroll_buf is not None else []
+            self.yolo_worker.submit_burst(
+                channel=channel,
+                frames=motion_res.burst_frames,
+                pre_roll_frames=pre_roll_snapshot,
+            )
+        elif preroll_buf is not None:
+            preroll_buf.push(frame)
         return True
 
     def _camera_loop(self, channel: int) -> None:
@@ -208,7 +336,10 @@ class EdgeClientOrchestrator:
         run_edge_migrations(self.queue_manager.db_path)
         self._stop_event.clear()
         self._started = True
-        self._burst_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="edge-burst")
+        self._burst_executor = ThreadPoolExecutor(
+            max_workers=min(12, max(2, len(self.readers))),
+            thread_name_prefix="edge-burst",
+        )
         self.yolo_worker.start()
 
         for ch in self.readers:

@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BASE_DIR / ".env")
 
 DEFAULT_TARGET_CLASSES = "person"
+MAX_BURST_FRAMES_LIMIT = 120
 
 # Áreas de referencia heredadas (compatibilidad con scripts de tracking previos)
 AREA_CAM6_A = np.array([
@@ -140,6 +141,11 @@ class EdgeSettings:
     suggestions_dir: Path = field(default_factory=lambda: BASE_DIR / "data" / "suggestions")
     diagnostics_enabled: bool = True
     diagnostics_token: str = field(default="", repr=False)
+    burst_max_duration_seconds: int = 60
+    burst_empty_streak_to_close: int = 3
+    burst_pre_roll_seconds: int = 3
+    camera_cooldown_seconds: float = 6.0
+    camera_max_cap_cooldown_seconds: float = 20.0
 
 
 def build_device_auth_headers(device_id: str, api_key: str) -> dict[str, str]:
@@ -247,6 +253,21 @@ def load_settings(env: Optional[Mapping[str, str]] = None) -> EdgeSettings:
     suggestions_raw = _get_env_str(source_env, "EDGE_SUGGESTIONS_DIR", "")
     suggestions_dir = Path(suggestions_raw) if suggestions_raw else (BASE_DIR / "data" / "suggestions")
 
+    burst_duration_seconds = max(1, _get_env_int(source_env, "BURST_DURATION_SECONDS", 15))
+    raw_max_dur_str = _get_env_str(source_env, "BURST_MAX_DURATION_SECONDS", "")
+    if raw_max_dur_str:
+        burst_max_duration_seconds = max(
+            burst_duration_seconds,
+            _get_env_int(source_env, "BURST_MAX_DURATION_SECONDS", max(burst_duration_seconds, 60)),
+        )
+    else:
+        burst_max_duration_seconds = (
+            max(burst_duration_seconds, 60)
+            if burst_duration_seconds >= 15
+            else burst_duration_seconds
+        )
+    burst_pre_roll_seconds = max(0, min(10, _get_env_int(source_env, "BURST_PRE_ROLL_SECONDS", 3)))
+
     return EdgeSettings(
         rtsp_hostname=_get_env_str(source_env, "RTSP_HOSTNAME", ""),
         rtsp_port=_clamp_port(_get_env_int(source_env, "RTSP_PORT", 554), 554),
@@ -273,7 +294,7 @@ def load_settings(env: Optional[Mapping[str, str]] = None) -> EdgeSettings:
         central_api_url=_get_env_str(source_env, "CENTRAL_API_URL", "http://localhost:8000").rstrip("/"),
         edge_device_id=_get_env_str(source_env, "EDGE_DEVICE_ID", "rpi5-cliente-001"),
         edge_api_key=_get_env_str(source_env, "EDGE_API_KEY", ""),
-        burst_duration_seconds=max(1, _get_env_int(source_env, "BURST_DURATION_SECONDS", 15)),
+        burst_duration_seconds=burst_duration_seconds,
         burst_fps=max(1, _get_env_int(source_env, "BURST_FPS", 1)),
         heartbeat_interval_seconds=max(5, _get_env_int(source_env, "HEARTBEAT_INTERVAL_SECONDS", 60)),
         max_spool_size_mb=max(0.001, _get_env_float(source_env, "MAX_SPOOL_SIZE_MB", 256.0)),
@@ -282,6 +303,13 @@ def load_settings(env: Optional[Mapping[str, str]] = None) -> EdgeSettings:
         suggestions_dir=suggestions_dir,
         diagnostics_enabled=_get_env_bool(source_env, "DIAGNOSTICS_ENABLED", True),
         diagnostics_token=_get_env_str(source_env, "DIAGNOSTICS_TOKEN", "", strip_comment=False),
+        burst_max_duration_seconds=burst_max_duration_seconds,
+        burst_empty_streak_to_close=max(1, _get_env_int(source_env, "BURST_EMPTY_STREAK_TO_CLOSE", 3)),
+        burst_pre_roll_seconds=burst_pre_roll_seconds,
+        camera_cooldown_seconds=max(0.0, _get_env_float(source_env, "CAMERA_COOLDOWN_SECONDS", 6.0)),
+        camera_max_cap_cooldown_seconds=max(
+            0.0, _get_env_float(source_env, "CAMERA_MAX_CAP_COOLDOWN_SECONDS", 20.0)
+        ),
     )
 
 

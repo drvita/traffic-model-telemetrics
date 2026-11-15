@@ -37,6 +37,7 @@ class HumanDetectionResult:
     client_event_uuid: str = ""
     discarded_classes: set[str] = field(default_factory=set)
     frame: Optional[np.ndarray] = None
+    pre_roll_frames: list[Any] = field(default_factory=list)
 
 
 class _SafeFallbackPredictor:
@@ -134,7 +135,7 @@ class YOLOWorker:
         self.on_human_confirmed = on_human_confirmed
         self.diag_state = diag_state or get_diagnostic_state()
 
-        self._queue: queue.Queue[Optional[tuple[int, str, list[np.ndarray]]]] = queue.Queue(
+        self._queue: queue.Queue[Optional[tuple[Any, ...]]] = queue.Queue(
             maxsize=max(1, int(max_queue_size))
         )
         self._model: Any = None
@@ -235,6 +236,7 @@ class YOLOWorker:
         channel: int,
         frames: list[np.ndarray],
         detected_at: Optional[str] = None,
+        pre_roll_frames: Optional[list[Any]] = None,
     ) -> HumanDetectionResult:
         """Evalúa una ráfaga de frames de movimiento y confirma únicamente si hay clase person."""
         timestamp = detected_at or datetime.now(timezone.utc).isoformat()
@@ -276,6 +278,7 @@ class YOLOWorker:
             client_event_uuid=str(uuid.uuid4()) if confirmed else "",
             discarded_classes=discarded,
             frame=best_frame,
+            pre_roll_frames=list(pre_roll_frames) if (confirmed and pre_roll_frames) else [],
         )
         return result
 
@@ -284,11 +287,19 @@ class YOLOWorker:
         channel: int,
         frames: list[np.ndarray],
         detected_at: Optional[str] = None,
+        pre_roll_frames: Optional[list[Any]] = None,
     ) -> bool:
         """Encola una ráfaga para inferencia secuencial; descarta si la cola está saturada."""
         timestamp = detected_at or datetime.now(timezone.utc).isoformat()
         try:
-            self._queue.put_nowait((int(channel), timestamp, list(frames)))
+            self._queue.put_nowait(
+                (
+                    int(channel),
+                    timestamp,
+                    list(frames),
+                    list(pre_roll_frames) if pre_roll_frames else [],
+                )
+            )
             return True
         except queue.Full:
             logger.warning("Cola YOLO saturada; descartando ráfaga del canal #%d", channel)
@@ -305,9 +316,18 @@ class YOLOWorker:
             self._queue.task_done()
             return None
 
-        channel, timestamp, frames = item
+        if len(item) == 4:
+            channel, timestamp, frames, pre_roll_frames = item
+        else:
+            channel, timestamp, frames = item
+            pre_roll_frames = []
         try:
-            result = self.evaluate_burst(channel=channel, frames=frames, detected_at=timestamp)
+            result = self.evaluate_burst(
+                channel=channel,
+                frames=frames,
+                detected_at=timestamp,
+                pre_roll_frames=pre_roll_frames,
+            )
             if result.human_confirmed:
                 safe_diag_call(
                     self.diag_state,

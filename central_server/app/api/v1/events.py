@@ -73,6 +73,7 @@ def _build_event_summary(
     client_name: str | None,
     device_uid: str | None,
     camera: Camera | None,
+    latest_verdict: str | None = None,
 ) -> EventSummaryOut:
     camera_label = None
     if camera is not None:
@@ -95,6 +96,7 @@ def _build_event_summary(
         matched_identity_id=event.matched_identity_id,
         face_similarity=event.face_similarity,
         threat_tags=event.threat_tags_json,
+        latest_verdict=latest_verdict,
         detected_at=event.detected_at,
         received_at=event.received_at,
         closed_at=event.closed_at,
@@ -211,14 +213,27 @@ async def upload_event_frame(
     event_id: uuid.UUID,
     response: Response,
     file: Annotated[UploadFile, File()],
-    sequence_number: Annotated[int, Form(ge=1, le=15)],
+    sequence_number: Annotated[int, Form(ge=1, le=120)],
     captured_at: Annotated[datetime, Form()],
     device: Annotated[EdgeDevice, Depends(get_authenticated_device)],
     db: Annotated[AsyncSession, Depends(get_db)],
     person_present: Annotated[bool, Form()] = True,
+    is_first: Annotated[bool | None, Form()] = None,
     is_final: Annotated[bool, Form()] = False,
 ) -> FrameUploadResponse:
-    event = await db.get(Event, event_id)
+    settings = get_settings()
+    if sequence_number > settings.MAX_EVENT_FRAMES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"sequence_number excede el límite configurado ({settings.MAX_EVENT_FRAMES}).",
+        )
+
+    bind = getattr(db, "bind", None)
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", None)
+    ev_stmt = select(Event).where(Event.id == event_id)
+    if dialect_name == "postgresql":
+        ev_stmt = ev_stmt.with_for_update()
+    event = (await db.execute(ev_stmt)).scalar_one_or_none()
     if event is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Evento no encontrado."
@@ -241,11 +256,16 @@ async def upload_event_frame(
             event_id=event.id,
             sequence_number=existing_frame.sequence_number,
             frames_received=event.frames_received,
+            is_first=existing_frame.sequence_number == 1,
             is_final=existing_frame.is_final,
+            event_status=event.status,
             duplicate=True,
         )
 
-    settings = get_settings()
+    resolved_is_first = bool(
+        sequence_number == 1 if is_first is None else (is_first and sequence_number == 1)
+    )
+    effective_is_final = bool(is_final or sequence_number >= settings.MAX_EVENT_FRAMES)
     raw_bytes = await file.read(settings.MAX_FRAME_SIZE_BYTES + 1)
     try:
         storage_path = validate_and_save_frame_jpeg(
@@ -266,7 +286,7 @@ async def upload_event_frame(
         storage_path=storage_path,
         captured_at=_ensure_utc(captured_at),
         person_present=person_present,
-        is_final=is_final,
+        is_final=effective_is_final,
     )
     db.add(frame)
     try:
@@ -282,17 +302,23 @@ async def upload_event_frame(
                 event_id=raced_event.id,
                 sequence_number=raced_frame.sequence_number,
                 frames_received=raced_event.frames_received,
+                is_first=raced_frame.sequence_number == 1,
                 is_final=raced_frame.is_final,
+                event_status=raced_event.status,
                 duplicate=True,
             )
         raise
 
-    count_stmt = select(func.count(EventFrame.id)).where(
-        EventFrame.event_id == event.id
-    )
-    total_frames = int((await db.execute(count_stmt)).scalar_one() or 0)
+    agg_stmt = select(
+        func.count(EventFrame.id),
+        func.max(EventFrame.sequence_number),
+    ).where(EventFrame.event_id == event.id)
+    total_frames_raw, max_seq_raw = (await db.execute(agg_stmt)).one()
+    total_frames = int(total_frames_raw or 0)
+    max_seq = int(max_seq_raw or 0)
     event.frames_received = total_frames
-    event.person_still_present = person_present
+    if sequence_number >= max_seq:
+        event.person_still_present = person_present
 
     pipeline = BiometricONNXPipeline(settings=settings)
     ai_decision = None
@@ -304,6 +330,11 @@ async def upload_event_frame(
             face_output=None,
             settings=settings,
         )
+
+    if effective_is_final and event.status == "RECEIVING_FRAMES":
+        event.status = "PENDING_REVIEW"
+        if event.closed_at is None:
+            event.closed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(frame)
@@ -317,6 +348,7 @@ async def upload_event_frame(
             "image_path": frame.storage_path,
             "sequence_number": frame.sequence_number,
             "person_present": frame.person_present,
+            "is_first": resolved_is_first,
             "is_final": frame.is_final,
         }
     )
@@ -326,8 +358,13 @@ async def upload_event_frame(
         {
             "event_id": str(event.id),
             "sequence_number": frame.sequence_number,
+            "frames_received": event.frames_received,
             "frame_url": _frame_url(event.id, frame.sequence_number),
             "person_present": frame.person_present,
+            "is_first": resolved_is_first,
+            "is_final": frame.is_final,
+            "status": event.status,
+            "closed_at": _ensure_utc(event.closed_at).isoformat() if event.closed_at else None,
             "face_match": str(event.matched_identity_id)
             if event.matched_identity_id
             else None,
@@ -341,7 +378,9 @@ async def upload_event_frame(
         event_id=event.id,
         sequence_number=frame.sequence_number,
         frames_received=event.frames_received,
+        is_first=resolved_is_first,
         is_final=frame.is_final,
+        event_status=event.status,
         duplicate=False,
         ai_decision=ai_decision,
     )
@@ -378,6 +417,7 @@ async def list_events(
         .join(Client, Event.client_id == Client.id)
         .join(EdgeDevice, Event.edge_device_id == EdgeDevice.id)
         .outerjoin(Camera, Event.camera_id == Camera.id)
+        .options(selectinload(Event.verdicts))
     )
     if filters:
         stmt = stmt.where(*filters)
@@ -388,10 +428,22 @@ async def list_events(
     )
 
     rows = (await db.execute(stmt)).all()
-    items = [
-        _build_event_summary(event=ev, client_name=c_name, device_uid=d_uid, camera=cam)
-        for ev, c_name, d_uid, cam in rows
-    ]
+    items = []
+    for ev, c_name, d_uid, cam in rows:
+        latest_verdict = (
+            max(ev.verdicts, key=lambda item: (item.created_at, str(item.id))).verdict
+            if ev.verdicts
+            else None
+        )
+        items.append(
+            _build_event_summary(
+                event=ev,
+                client_name=c_name,
+                device_uid=d_uid,
+                camera=cam,
+                latest_verdict=latest_verdict,
+            )
+        )
     return EventListResponse(total=total, items=items)
 
 
@@ -416,10 +468,6 @@ async def get_event_detail(
         )
 
     event, client_name, device_uid, camera = row
-    summary = _build_event_summary(
-        event=event, client_name=client_name, device_uid=device_uid, camera=camera
-    )
-
     frames_out = [
         EventFrameOut(
             id=f.id,
@@ -427,6 +475,7 @@ async def get_event_detail(
             frame_url=_frame_url(event.id, f.sequence_number),
             captured_at=f.captured_at,
             person_present=f.person_present,
+            is_first=f.sequence_number == 1,
             is_final=f.is_final,
             face_detected=f.face_detected,
             face_bbox_json=f.face_bbox_json,
@@ -436,8 +485,16 @@ async def get_event_detail(
     ]
     verdicts_out = [
         VerdictOut.model_validate(v)
-        for v in sorted(event.verdicts, key=lambda item: item.created_at)
+        for v in sorted(event.verdicts, key=lambda item: (item.created_at, str(item.id)))
     ]
+    latest_verdict = verdicts_out[-1].verdict if verdicts_out else None
+    summary = _build_event_summary(
+        event=event,
+        client_name=client_name,
+        device_uid=device_uid,
+        camera=camera,
+        latest_verdict=latest_verdict,
+    )
     return EventDetailOut(
         **summary.model_dump(),
         initial_bbox=event.initial_bbox_json,
@@ -506,6 +563,8 @@ async def submit_verdict(
     )
     db.add(verdict)
     event.status = "RESOLVED"
+    if body.verdict == "CONFIRMED_THREAT":
+        event.priority = "CRITICAL"
     if event.closed_at is None:
         event.closed_at = now
 
@@ -519,6 +578,7 @@ async def submit_verdict(
             "verdict": verdict.verdict,
             "operator_id": str(operator.id),
             "status": event.status,
+            "priority": event.priority,
             "response_time_ms": verdict.response_time_ms,
         },
     )

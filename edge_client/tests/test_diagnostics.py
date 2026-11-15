@@ -342,3 +342,45 @@ def test_safe_diag_call_isolates_pipeline_and_nan_confidence():
     items = state.get_activity(since_id=0, limit=10)["items"]
     assert len(items) == 2
     assert items[1]["summary"] == "cam_1, human detect 0%"
+
+
+def test_resolve_snapshot_prefers_person_present_frame_from_meta_json(tmp_path: Path):
+    from src.diagnostics import resolve_event_snapshot_path
+
+    spool_dir = tmp_path / "spool"
+    suggestions_dir = tmp_path / "suggestions"
+    ev_uuid = "evt-preroll-snap"
+    ev_dir = suggestions_dir / ev_uuid
+    ev_dir.mkdir(parents=True, exist_ok=True)
+    spool_dir.mkdir(parents=True, exist_ok=True)
+
+    f1 = ev_dir / "frame_01.jpg"
+    f3 = ev_dir / "frame_03.jpg"
+    f1.write_bytes(b"pre-roll-empty")
+    f3.write_bytes(b"person-present-frame")
+
+    meta = {
+        "client_event_uuid": ev_uuid,
+        "frames": [
+            {"sequence_number": 1, "file": "frame_01.jpg", "person_present": False},
+            {"sequence_number": 2, "file": "frame_02.jpg", "person_present": False},
+            {"sequence_number": 3, "file": "frame_03.jpg", "person_present": True},
+        ],
+    }
+    (ev_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    chosen = resolve_event_snapshot_path(ev_uuid, spool_dir=spool_dir, suggestions_dir=suggestions_dir)
+    assert chosen is not None
+    assert chosen.name == "frame_03.jpg"
+
+    # Si meta.json tuviera intento de traversal o archivo no-JPEG o estructura no-dict ([]), hace fallback seguro a frame_01.jpg
+    for corrupt_payload in (
+        json.dumps({"client_event_uuid": ev_uuid, "frames": [{"sequence_number": 1, "file": "../secret.jpg", "person_present": True}]}),
+        json.dumps({"client_event_uuid": ev_uuid, "frames": [{"sequence_number": 1, "file": "meta.json", "person_present": True}]}),
+        json.dumps(["corrupt", "list"]),
+        "null",
+    ):
+        (ev_dir / "meta.json").write_text(corrupt_payload, encoding="utf-8")
+        fallback = resolve_event_snapshot_path(ev_uuid, spool_dir=spool_dir, suggestions_dir=suggestions_dir)
+        assert fallback is not None
+        assert fallback.name == "frame_01.jpg"

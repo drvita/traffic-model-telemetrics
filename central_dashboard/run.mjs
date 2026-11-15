@@ -21,12 +21,18 @@ const hasNextConfig =
 
 if (hasNextConfig && fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
-  const hasNextBuild = fs.existsSync(path.join(__dirname, ".next"));
-  const isDev = process.env.APP_ENV === "development" || !hasNextBuild;
-  const scriptName = isDev && pkg.scripts?.dev ? "dev" : pkg.scripts?.start ? "start" : null;
+  const hasNextBuild = fs.existsSync(path.join(__dirname, ".next", "BUILD_ID"));
+  const isDev = process.env.APP_ENV === "development" && !hasNextBuild;
+  const scriptName = isDev && pkg.scripts?.dev
+    ? "dev"
+    : hasNextBuild && pkg.scripts?.start
+      ? "start"
+      : pkg.scripts?.dev
+        ? "dev"
+        : null;
 
   if (scriptName) {
-    const child = spawn("npm", ["run", scriptName, "--", "-p", String(PORT)], {
+    const child = spawn("npm", ["run", scriptName, "--", "-p", String(PORT), "-H", "0.0.0.0"], {
       cwd: __dirname,
       stdio: "inherit",
       env: process.env,
@@ -52,7 +58,7 @@ async function checkBackendHealth() {
 }
 
 function startPlaceholderServer() {
-  console.log(`[central_dashboard] Escuchando en :${PORT}`);
+  console.log(`[central_dashboard] Escuchando placeholder en :${PORT}`);
   http
     .createServer(async (req, res) => {
       const cleanPath = (req.url || "/").split("?")[0];

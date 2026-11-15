@@ -104,6 +104,23 @@ def test_admin_client_device_and_camera_provisioning(client, operator_headers) -
     assert cam_resp.status_code == 201
     assert cam_resp.json()["channel_number"] == 2
 
+    devices_resp = client.get(
+        f"/api/v1/clients/{client_id}/devices",
+        headers=operator_headers,
+    )
+    assert devices_resp.status_code == 200
+    assert any(d["device_uid"] == "rpi5-sur-012" for d in devices_resp.json())
+
+    cameras_resp = client.get(
+        f"/api/v1/clients/{client_id}/cameras",
+        headers=operator_headers,
+    )
+    assert cameras_resp.status_code == 200
+    cameras_data = cameras_resp.json()
+    assert len(cameras_data) == 1
+    assert cameras_data[0]["channel_number"] == 2
+    assert cameras_data[0]["name"] == "Portón Cochera"
+
     # Verificar que el nuevo dispositivo autentica inmediatamente
     hb = client.post(
         "/api/v1/devices/heartbeat",
@@ -111,3 +128,32 @@ def test_admin_client_device_and_camera_provisioning(client, operator_headers) -
         json={"device_id": "rpi5-sur-012", "cameras_online": [2], "cameras_offline": []},
     )
     assert hb.status_code == 200
+
+    # Aislamiento y validaciones negativas en /cameras
+    unauth_cams = client.get(f"/api/v1/clients/{client_id}/cameras")
+    assert unauth_cams.status_code == 401
+
+    missing_cams = client.get(
+        "/api/v1/clients/00000000-0000-0000-0000-000000000000/cameras",
+        headers=operator_headers,
+    )
+    assert missing_cams.status_code == 404
+
+    cli2_resp = client.post(
+        "/api/v1/clients",
+        headers=operator_headers,
+        json={"code": "CLI-PROD-003", "name": "Bodega Norte"},
+    )
+    assert cli2_resp.status_code == 201
+    client2_id = cli2_resp.json()["id"]
+
+    cross_tenant_cam = client.post(
+        f"/api/v1/clients/{client2_id}/cameras",
+        headers=operator_headers,
+        json={
+            "edge_device_id": dev_resp.json()["id"],
+            "channel_number": 1,
+            "name": "Cámara Ajena",
+        },
+    )
+    assert cross_tenant_cam.status_code == 400

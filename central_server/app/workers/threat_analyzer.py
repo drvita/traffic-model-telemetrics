@@ -124,11 +124,14 @@ def _build_ai_decision_payload(
     event: Event,
     ws_outcome: str,
     threat_tags: list[str] | None = None,
+    is_final: bool = False,
 ) -> dict[str, Any]:
     return {
         "event_id": str(event.id),
         "outcome": ws_outcome,
+        "status": event.status,
         "priority": event.priority,
+        "is_final": bool(is_final),
         "matched_identity_id": str(event.matched_identity_id)
         if event.matched_identity_id
         else None,
@@ -143,15 +146,27 @@ async def evaluate_and_apply_event_decision(
     face_output: FaceDetectionOutput | None = None,
     settings: Settings | None = None,
 ) -> dict[str, Any] | None:
-    """Aplica máquina de estados de los 3 eventos sin degradar decisiones ya cerradas."""
-    if (
-        event.status in _TERMINAL_EVENT_STATUSES
-        or event.outcome in _IDENTIFIED_EVENT_OUTCOMES
-    ):
-        return None
-
+    """Aplica máquina de estados de eventos conservando serie activa hasta recibir is_final."""
     cfg = settings or get_settings()
     now = datetime.now(UTC)
+    already_closed = bool(event.status == "PENDING_REVIEW" or event.closed_at is not None)
+    is_closing = bool(already_closed or frame.is_final or frame.sequence_number >= cfg.MAX_EVENT_FRAMES)
+
+    if event.status in _TERMINAL_EVENT_STATUSES:
+        return None
+
+    if event.outcome in _IDENTIFIED_EVENT_OUTCOMES:
+        if is_closing and event.status == "RECEIVING_FRAMES":
+            event.status = "PENDING_REVIEW"
+            if event.closed_at is None:
+                event.closed_at = now
+            ws_outcome = (
+                "KNOWN_INTRUDER"
+                if event.outcome == "IDENTIFIED_INTRUDER"
+                else "TRUSTED_IGNORED"
+            )
+            return _build_ai_decision_payload(event, ws_outcome, is_final=True)
+        return None
 
     if face_output is not None and face_output.face_detected:
         frame.face_detected = True
@@ -179,18 +194,29 @@ async def evaluate_and_apply_event_decision(
                 event.outcome = "IDENTIFIED_TRUSTED"
                 event.priority = "IGNORED"
                 event.closed_at = now
-                return _build_ai_decision_payload(event, "TRUSTED_IGNORED")
+                return _build_ai_decision_payload(event, "TRUSTED_IGNORED", is_final=True)
 
             if match is not None and match.identity.category in {"INTRUDER", "SUSPECT"}:
                 event.matched_identity_id = match.identity.id
                 event.face_similarity = round(match.similarity, 4)
-                event.status = "PENDING_REVIEW"
                 event.outcome = "IDENTIFIED_INTRUDER"
                 event.priority = "CRITICAL"
-                return _build_ai_decision_payload(event, "KNOWN_INTRUDER")
+                if is_closing:
+                    if event.status == "RECEIVING_FRAMES":
+                        event.status = "PENDING_REVIEW"
+                    if event.closed_at is None:
+                        event.closed_at = now
+                elif event.status == "RECEIVING_FRAMES":
+                    event.status = "RECEIVING_FRAMES"
+                return _build_ai_decision_payload(event, "KNOWN_INTRUDER", is_final=is_closing)
 
             # Evitar insertar múltiples identidades UNKNOWN si un frame previo ya lo creó
             if event.outcome == "UNKNOWN_FACE":
+                if is_closing and event.status == "RECEIVING_FRAMES":
+                    event.status = "PENDING_REVIEW"
+                    if event.closed_at is None:
+                        event.closed_at = now
+                    return _build_ai_decision_payload(event, "UNKNOWN_FACE", is_final=True)
                 return None
 
             new_identity = FaceIdentity(
@@ -205,24 +231,45 @@ async def evaluate_and_apply_event_decision(
             db.add(new_identity)
             await db.flush()
             event.matched_identity_id = new_identity.id
-            event.status = "PENDING_REVIEW"
             event.outcome = "UNKNOWN_FACE"
             event.priority = "HIGH"
-            return _build_ai_decision_payload(event, "UNKNOWN_FACE")
+            if is_closing:
+                if event.status == "RECEIVING_FRAMES":
+                    event.status = "PENDING_REVIEW"
+                if event.closed_at is None:
+                    event.closed_at = now
+            elif event.status == "RECEIVING_FRAMES":
+                event.status = "RECEIVING_FRAMES"
+            return _build_ai_decision_payload(event, "UNKNOWN_FACE", is_final=is_closing)
     else:
         if frame.face_detected is None:
             frame.face_detected = False
 
-    # Cierre de ráfaga (15s completos o salida anticipada de encuadre sin rostro identificado)
-    if (frame.is_final or frame.sequence_number >= 15) and event.outcome == "PENDING":
-        event.status = "PENDING_REVIEW"
-        event.closed_at = now
-        if frame.person_present:
-            event.outcome = "NO_FACE_15S"
-            event.priority = "HIGH"
-            return _build_ai_decision_payload(event, "NO_FACE_15S")
-        event.outcome = "EXITED_NO_FACE"
-        event.priority = "LOW"
-        return _build_ai_decision_payload(event, "EXITED_NO_FACE")
+    # Serie aún abierta tras alcanzar ventana mínima (15s) -> escalar prioridad sin cerrarla
+    if (
+        not is_closing
+        and frame.sequence_number >= cfg.MIN_BURST_FRAMES
+        and event.outcome == "PENDING"
+        and frame.person_present
+    ):
+        event.outcome = "NO_FACE_15S"
+        event.priority = "HIGH"
+        return _build_ai_decision_payload(event, "NO_FACE_15S", is_final=False)
+
+    # Cierre definitivo al recibir is_final=True (o alcanzar MAX_EVENT_FRAMES)
+    if is_closing:
+        if event.status == "RECEIVING_FRAMES":
+            event.status = "PENDING_REVIEW"
+        if event.closed_at is None:
+            event.closed_at = now
+        if event.outcome == "PENDING":
+            if frame.person_present:
+                event.outcome = "NO_FACE_15S"
+                event.priority = "HIGH"
+                return _build_ai_decision_payload(event, "NO_FACE_15S", is_final=True)
+            event.outcome = "EXITED_NO_FACE"
+            event.priority = "LOW"
+            return _build_ai_decision_payload(event, "EXITED_NO_FACE", is_final=True)
+        return _build_ai_decision_payload(event, event.outcome, is_final=True)
 
     return None

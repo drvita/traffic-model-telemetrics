@@ -1,0 +1,24 @@
+{
+  "name": "Rec-Cam Central Monitor",
+  "short_name": "Rec-Cam HITL",
+  "description": "Consola operativa PWA para monitoreo de cámaras en tiempo real, evaluación HITL y gestión de nodos edge_client.",
+  "start_url": "/monitor",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

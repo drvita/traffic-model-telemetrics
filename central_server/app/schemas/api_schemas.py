@@ -66,7 +66,9 @@ class FrameUploadResponse(BaseModel):
     event_id: UUID
     sequence_number: int
     frames_received: int
+    is_first: bool = False
     is_final: bool
+    event_status: str = "RECEIVING_FRAMES"
     duplicate: bool = False
     ai_decision: dict[str, Any] | None = None
 
@@ -97,6 +99,7 @@ class EventFrameOut(BaseModel):
     frame_url: str
     captured_at: datetime
     person_present: bool
+    is_first: bool = False
     is_final: bool
     face_detected: bool | None = None
     face_bbox_json: list[Any] | None = None
@@ -121,6 +124,7 @@ class EventSummaryOut(BaseModel):
     matched_identity_id: UUID | None = None
     face_similarity: float | None = None
     threat_tags: list[str] | None = None
+    latest_verdict: str | None = None
     detected_at: datetime
     received_at: datetime
     closed_at: datetime | None = None

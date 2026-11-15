@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     AUTO_MIGRATE: bool = True
 
     MAX_FRAME_SIZE_BYTES: int = 5 * 1024 * 1024
+    MIN_BURST_FRAMES: int = 15
+    MAX_EVENT_FRAMES: int = 120
     REDIS_WORKERS: int = 2
     REDIS_FACE_QUEUE: str = "reccam:queue:face_eval"
     REDIS_OPERATOR_PUBSUB: str = "reccam:pubsub:operator_events"
