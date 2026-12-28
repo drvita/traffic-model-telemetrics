@@ -19,7 +19,6 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -54,18 +53,20 @@ from app.services.storage import (
     resolve_frame_file_path,
     validate_and_save_frame_jpeg,
 )
+from app.services.surveillance_queries import (
+    ensure_utc as _ensure_utc,
+)
+from app.services.surveillance_queries import (
+    frame_url as _frame_url,
+)
+from app.services.surveillance_queries import (
+    get_event_with_context,
+    list_events_with_context,
+)
 from app.workers.face_pipeline import BiometricONNXPipeline
 from app.workers.threat_analyzer import evaluate_and_apply_event_decision
 
 router = APIRouter(prefix="/events", tags=["events"])
-
-
-def _ensure_utc(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
-
-
-def _frame_url(event_id: uuid.UUID, sequence_number: int) -> str:
-    return f"/api/v1/events/{event_id}/frames/{sequence_number}"
 
 
 def _build_event_summary(
@@ -397,53 +398,25 @@ async def list_events(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> EventListResponse:
-    filters = []
-    if status_filter:
-        filters.append(Event.status == status_filter)
-    if priority:
-        filters.append(Event.priority == priority)
-    if outcome:
-        filters.append(Event.outcome == outcome)
-    if client_id is not None:
-        filters.append(Event.client_id == client_id)
-
-    count_stmt = select(func.count(Event.id))
-    if filters:
-        count_stmt = count_stmt.where(*filters)
-    total = int((await db.execute(count_stmt)).scalar_one() or 0)
-
-    stmt = (
-        select(Event, Client.name, EdgeDevice.device_uid, Camera)
-        .join(Client, Event.client_id == Client.id)
-        .join(EdgeDevice, Event.edge_device_id == EdgeDevice.id)
-        .outerjoin(Camera, Event.camera_id == Camera.id)
-        .options(selectinload(Event.verdicts))
+    total, rows = await list_events_with_context(
+        db,
+        status=status_filter,
+        priority=priority,
+        outcome=outcome,
+        client_id=client_id,
+        limit=limit,
+        offset=offset,
     )
-    if filters:
-        stmt = stmt.where(*filters)
-    stmt = (
-        stmt.order_by(Event.detected_at.desc(), Event.received_at.desc())
-        .limit(limit)
-        .offset(offset)
-    )
-
-    rows = (await db.execute(stmt)).all()
-    items = []
-    for ev, c_name, d_uid, cam in rows:
-        latest_verdict = (
-            max(ev.verdicts, key=lambda item: (item.created_at, str(item.id))).verdict
-            if ev.verdicts
-            else None
+    items = [
+        _build_event_summary(
+            event=ev,
+            client_name=c_name,
+            device_uid=d_uid,
+            camera=cam,
+            latest_verdict=latest_verdict,
         )
-        items.append(
-            _build_event_summary(
-                event=ev,
-                client_name=c_name,
-                device_uid=d_uid,
-                camera=cam,
-                latest_verdict=latest_verdict,
-            )
-        )
+        for ev, c_name, d_uid, cam, latest_verdict in rows
+    ]
     return EventListResponse(total=total, items=items)
 
 
@@ -453,15 +426,7 @@ async def get_event_detail(
     _: Annotated[Operator, Depends(get_current_operator)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> EventDetailOut:
-    stmt = (
-        select(Event, Client.name, EdgeDevice.device_uid, Camera)
-        .join(Client, Event.client_id == Client.id)
-        .join(EdgeDevice, Event.edge_device_id == EdgeDevice.id)
-        .outerjoin(Camera, Event.camera_id == Camera.id)
-        .options(selectinload(Event.frames), selectinload(Event.verdicts))
-        .where(Event.id == event_id)
-    )
-    row = (await db.execute(stmt)).first()
+    row = await get_event_with_context(db, event_id)
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Evento no encontrado."

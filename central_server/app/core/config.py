@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     FACE_INTRUDER_SIMILARITY_THRESHOLD: float = 0.60
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
+    # Servidor MCP de solo lectura (fail-closed si MCP_API_KEY está vacío)
+    MCP_ENABLED: bool = True
+    MCP_API_KEY: str = ""
+
     # Seed exclusivo de desarrollo/pruebas (bloqueado en producción)
     SEED_DEV_DATA: bool = True
     SEED_CLIENT_CODE: str = "CLI-DEV-001"

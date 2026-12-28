@@ -17,6 +17,7 @@ from app.api.v1.ws import router as ws_router
 from app.core.config import get_settings
 from app.core.database import engine
 from app.core.security import _ensure_safe_jwt_secret
+from app.mcp.router import router as mcp_router
 from app.services.redis_queue import broker
 from app.workers.face_pipeline import PHASE2_MODEL_FILES
 from app.workers.worker_pool import RedisWorkerPool
@@ -70,6 +71,7 @@ app.add_middleware(
 
 app.include_router(api_v1_router)
 app.include_router(ws_router)
+app.include_router(mcp_router)
 
 
 @app.get("/health", tags=["system"])
