@@ -1,0 +1,33 @@
+# ==============================================================================
+# Plano Local / Edge — Smart Surveillance (Raspberry Pi 5 o PC sin hibernar)
+# Despliegue independiente que envía únicamente ráfagas relevantes hacia el
+# servidor central remoto indicado en CENTRAL_API_URL.
+#
+# Uso:
+#   cp edge_client/.env.example edge_client/.env
+#   # Editar CENTRAL_API_URL, EDGE_DEVICE_ID, EDGE_API_KEY y RTSP_*
+#   docker compose -f docker-compose.edge.yml up -d --build
+# ==============================================================================
+
+services:
+  edge_client:
+    build:
+      context: ./edge_client
+      dockerfile: Dockerfile
+    container_name: reccam-edge-client
+    restart: unless-stopped
+    env_file:
+      - ./edge_client/.env
+    environment:
+      SHOW_VIDEO: "false"
+    ports:
+      - "${EDGE_CLIENT_PORT:-8001}:8001"
+    volumes:
+      - ./edge_client/data:/app/data
+      - ./edge_client/models:/app/models
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${EDGE_HEALTH_PORT:-8001}/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

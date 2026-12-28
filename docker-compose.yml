@@ -49,6 +49,8 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_change_this_secret_key}
       APP_ENV: ${APP_ENV:-development}
       SEED_DEV_DATA: ${SEED_DEV_DATA:-true}
+      MCP_ENABLED: ${MCP_ENABLED:-true}
+      MCP_API_KEY: ${MCP_API_KEY:-}
       STORAGE_DIR: /app/storage/events
     ports:
       - "${CENTRAL_SERVER_PORT:-8000}:8000"
@@ -95,35 +97,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    depends_on:
-      central_server:
-        condition: service_healthy
-    networks:
-      - reccam_net
-
-  edge_client:
-    build:
-      context: ./edge_client
-      dockerfile: Dockerfile
-    container_name: reccam-edge-client
-    restart: unless-stopped
-    env_file:
-      - ./edge_client/.env
-    environment:
-      CENTRAL_API_URL: http://central_server:8000
-      APP_ENV: ${APP_ENV:-production}
-      SHOW_VIDEO: "false"
-      EDGE_HEALTH_PORT: "8001"
-    ports:
-      - "${EDGE_CLIENT_PORT:-8001}:8001"
-    volumes:
-      - ./edge_client:/app
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:8001/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
     depends_on:
       central_server:
         condition: service_healthy
