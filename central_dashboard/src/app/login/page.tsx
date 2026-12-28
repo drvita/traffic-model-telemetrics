@@ -53,22 +53,22 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090d16] tactical-grid flex flex-col justify-between p-4 sm:p-6">
+    <div className="min-h-screen bg-[#0B0F14] flex flex-col justify-between p-4 sm:p-6">
       <div className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-red-500" />
-          <span className="text-slate-200 font-semibold">REC-CAM CENTRAL MONITOR</span>
-          <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
-            PWA HITL
+          <span className="h-2 w-2 rounded-full bg-[#06B6D4]" />
+          <span className="text-slate-100 font-semibold">SMART SURVEILLANCE</span>
+          <span className="px-1.5 py-0.5 rounded bg-[#131A22] border border-[#1F2937] text-[#06B6D4]">
+            SOC HITL
           </span>
         </div>
         <div
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded border ${
             !apiHealth.checked
-              ? "border-slate-800 bg-slate-900 text-slate-400"
+              ? "border-[#1F2937] bg-[#131A22] text-slate-400"
               : apiHealth.ok
-                ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-300"
-                : "border-red-500/40 bg-red-950/30 text-red-300"
+                ? "border-emerald-500/40 bg-[#131A22] text-emerald-300"
+                : "border-[#DC2626]/50 bg-[#131A22] text-red-300"
           }`}
         >
           <Radio className="w-3 h-3" aria-hidden="true" />
@@ -83,9 +83,9 @@ export default function LoginPage() {
       </div>
 
       <main className="w-full max-w-md mx-auto my-8">
-        <div className="rounded-xl bg-[#111827] border border-slate-800 shadow-2xl p-6 sm:p-8 space-y-6">
+        <div className="rounded-xl bg-[#131A22] border border-[#1F2937] p-6 sm:p-8 space-y-6">
           <div className="space-y-2 text-center">
-            <div className="w-12 h-12 rounded-xl bg-red-500/15 border border-red-500/40 flex items-center justify-center mx-auto text-red-400">
+            <div className="w-12 h-12 rounded-xl bg-[#0B0F14] border border-[#06B6D4]/50 flex items-center justify-center mx-auto text-[#06B6D4]">
               <ShieldAlert className="w-6 h-6" aria-hidden="true" />
             </div>
             <h1 className="text-xl font-bold tracking-tight text-slate-100">
@@ -100,7 +100,7 @@ export default function LoginPage() {
           {errorMessage ? (
             <div
               role="alert"
-              className="p-3 rounded-lg bg-red-950/60 border border-red-500/50 text-xs text-red-200"
+              className="p-3 rounded-lg bg-[#DC2626]/15 border border-[#DC2626] text-xs text-red-200"
             >
               {errorMessage}
             </div>
@@ -124,7 +124,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@reccam.local"
-                  className="w-full bg-[#090d16] border border-slate-700 focus:border-red-500 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none"
+                  className="w-full bg-[#0B0F14] border border-[#1F2937] focus:border-[#06B6D4] rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none"
                 />
               </div>
             </div>
@@ -149,7 +149,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full bg-[#090d16] border border-slate-700 focus:border-red-500 rounded-lg pl-9 pr-10 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none"
+                  className="w-full bg-[#0B0F14] border border-[#1F2937] focus:border-[#06B6D4] rounded-lg pl-9 pr-10 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none"
                 />
                 <button
                   type="button"
@@ -165,19 +165,19 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-red-600 hover:bg-red-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#06B6D4] hover:bg-cyan-400 disabled:bg-[#1F2937] disabled:text-slate-500 text-[#0B0F14] font-semibold text-sm transition-colors cursor-pointer"
             >
               {submitting ? "Autenticando..." : "Iniciar Sesión en Consola"}
             </button>
           </form>
 
           {isDevBuild ? (
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+            <div className="pt-3 border-t border-[#1F2937] flex items-center justify-between gap-2">
               <span className="text-[11px] font-mono text-slate-500">Entorno de desarrollo</span>
               <button
                 type="button"
                 onClick={fillDemoCredentials}
-                className="text-[11px] font-mono px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition-colors cursor-pointer"
+                className="text-[11px] font-mono px-2.5 py-1 rounded bg-[#0B0F14] hover:bg-[#1F2937] border border-[#1F2937] text-[#06B6D4] transition-colors cursor-pointer"
               >
                 Autocompletar credenciales demo
               </button>
@@ -187,7 +187,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="text-center text-[11px] font-mono text-slate-500">
-        Rec-Cam Security Operations • Comunicación autenticada vía JWT + WSS
+        Smart Surveillance SOC • Comunicación autenticada vía JWT + WSS
       </footer>
     </div>
   );

@@ -12,3 +12,26 @@ known-first-party = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Clean layered architecture (api/mcp -> services -> models)"
+type = "layers"
+layers = [
+    "app.api | app.mcp",
+    "app.services",
+    "app.models",
+]
+ignored_imports = [
+    "app.api.v1.events -> app.workers.face_pipeline",
+    "app.api.v1.events -> app.workers.threat_analyzer",
+]
+
+[[tool.importlinter.contracts]]
+name = "MCP read-only boundary (never directly imports api, workers, or models)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["app.mcp"]
+forbidden_modules = ["app.api", "app.workers", "app.models"]

@@ -1,54 +1,50 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #090d16;
-  --color-surface: #0f131c;
-  --color-surface-low: #141926;
-  --color-surface-card: #181b25;
-  --color-surface-high: #222736;
-  --color-surface-highest: #2c3244;
-  --color-border-subtle: #283044;
-  --color-border-strong: #3c465e;
-  --color-text-primary: #e6ebf5;
-  --color-text-secondary: #9aa7c0;
-  --color-text-muted: #6e7b96;
-  --color-critical: #ef4444;
-  --color-warning: #f59e0b;
-  --color-transit: #38bdf8;
-  --color-trusted: #10b981;
+  --color-background: #0B0F14;
+  --color-surface: #131A22;
+  --color-surface-low: #131A22;
+  --color-surface-card: #131A22;
+  --color-surface-high: #1A232E;
+  --color-surface-highest: #1F2937;
+  --color-border-subtle: #1F2937;
+  --color-border-strong: #374151;
+  --color-text-primary: #F3F4F6;
+  --color-text-secondary: #9CA3AF;
+  --color-text-muted: #6B7280;
+  --color-primary: #06B6D4;
+  --color-critical: #DC2626;
+  --color-high: #EA580C;
+  --color-warning: #D97706;
+  --color-transit: #0284C7;
+  --color-trusted: #10B981;
 
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: var(--font-ibm-plex-sans), "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-ibm-plex-sans), "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
   html,
   body {
-    background-color: #090d16;
-    color: #e6ebf5;
+    background-color: #0B0F14;
+    color: #F3F4F6;
     font-family: var(--font-sans);
     color-scheme: dark;
   }
 
   *:focus-visible {
-    outline: 2px solid #ef4444;
+    outline: 2px solid #06B6D4;
     outline-offset: 2px;
   }
 }
 
 .tactical-grid {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-color: #0B0F14;
 }
 
 .tactical-scanlines {
-  background:
-    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.36) 50%),
-    linear-gradient(90deg, rgba(239, 68, 68, 0.03), rgba(16, 185, 129, 0.015), rgba(56, 189, 248, 0.03));
-  background-size: 100% 4px, 6px 100%;
+  background-color: transparent;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -57,16 +53,16 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #0a0e17;
+  background: #0B0F14;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #2b3448;
+  background: #1F2937;
   border-radius: 3px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #374151;
 }
 
 @media (prefers-reduced-motion: reduce) {

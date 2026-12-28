@@ -78,7 +78,7 @@ export function AppHeader({
   })();
 
   return (
-    <header className="w-full bg-[#0a0e17] border-b border-slate-800 shrink-0 z-40">
+    <header className="w-full bg-[#131A22] border-b border-[#1F2937] shrink-0 z-40">
       <div className="h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-4 min-w-0">
           <Link
@@ -86,11 +86,11 @@ export function AppHeader({
             className="flex items-center gap-2 font-mono font-bold text-xs sm:text-sm tracking-wider text-slate-100 uppercase shrink-0"
           >
             <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#06B6D4] opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#06B6D4]" />
             </span>
-            <ShieldAlert className="w-4 h-4 text-red-400" aria-hidden="true" />
-            <span>REC-CAM OPS</span>
+            <ShieldAlert className="w-4 h-4 text-[#06B6D4]" aria-hidden="true" />
+            <span>SMART SURVEILLANCE</span>
           </Link>
 
           <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-1">
@@ -103,8 +103,8 @@ export function AppHeader({
                   href={item.href}
                   className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors ${
                     active
-                      ? "bg-red-500/15 text-red-300 border border-red-500/40"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+                      ? "bg-[#06B6D4]/15 text-[#06B6D4] border border-[#06B6D4]/50"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-[#1F2937]"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -192,7 +192,7 @@ export function AppHeader({
 
       <nav
         aria-label="Navegación móvil"
-        className="md:hidden grid grid-cols-3 border-t border-slate-800 bg-[#0d121d]"
+        className="md:hidden grid grid-cols-3 border-t border-[#1F2937] bg-[#0B0F14]"
       >
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -203,7 +203,7 @@ export function AppHeader({
               href={item.href}
               className={`py-2 px-2 text-[11px] font-medium flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
                 active
-                  ? "border-red-500 text-red-300 bg-red-500/10"
+                  ? "border-[#06B6D4] text-[#06B6D4] bg-[#131A22]"
                   : "border-transparent text-slate-400 hover:text-slate-200"
               }`}
             >
