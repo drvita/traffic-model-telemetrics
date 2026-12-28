@@ -296,6 +296,34 @@ export function BurstViewer({
         </button>
       </div>
 
+      <div className="px-3 py-1.5 bg-[#0B0F14] border-b border-[#1F2937] flex flex-wrap items-center gap-1.5 shrink-0">
+        <span className="px-2 py-0.5 rounded bg-[#131A22] border border-[#1F2937] text-[11px] font-mono text-slate-200 flex items-center gap-1.5">
+          <Radio className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+          {formatOutcomeLabel(event.outcome)}
+        </span>
+        {currentFrame ? (
+          <span className="px-2 py-0.5 rounded bg-[#131A22] border border-[#1F2937] text-[11px] font-mono text-amber-300">
+            FRAME {String(currentFrame.sequence_number).padStart(2, "0")} /{" "}
+            {String(totalSlots).padStart(2, "0")}
+          </span>
+        ) : null}
+        {currentFrame && (currentFrame.is_first || currentFrame.sequence_number === 1) ? (
+          <span className="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/40 text-[11px] font-mono text-emerald-300">
+            PRIMER FRAME (INICIO)
+          </span>
+        ) : null}
+        {currentFrame && currentFrame.is_final ? (
+          <span className="px-2 py-0.5 rounded bg-emerald-900 border border-emerald-400/50 text-[11px] font-mono text-emerald-200">
+            ÚLTIMO FRAME (FIN DE SERIE)
+          </span>
+        ) : null}
+        {currentFrame && !currentFrame.person_present ? (
+          <span className="px-2 py-0.5 rounded bg-sky-950 border border-sky-500/40 text-[11px] font-mono text-sky-300">
+            Sin humano en este frame
+          </span>
+        ) : null}
+      </div>
+
       <div
         className="flex-none h-[280px] sm:h-[340px] lg:flex-1 lg:h-auto lg:min-h-[280px] relative bg-black flex items-center justify-center overflow-hidden"
         style={{ containerType: "size" }}
@@ -353,34 +381,6 @@ export function BurstViewer({
         )}
 
         <div className="absolute inset-0 pointer-events-none tactical-scanlines opacity-35" />
-
-        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
-          <span className="px-2 py-0.5 rounded bg-black/75 border border-slate-700 text-[11px] font-mono text-slate-200 flex items-center gap-1.5">
-            <Radio className="w-3 h-3 text-emerald-400" aria-hidden="true" />
-            {formatOutcomeLabel(event.outcome)}
-          </span>
-          {currentFrame ? (
-            <span className="px-2 py-0.5 rounded bg-black/75 border border-slate-700 text-[11px] font-mono text-amber-300">
-              FRAME {String(currentFrame.sequence_number).padStart(2, "0")} /{" "}
-              {String(totalSlots).padStart(2, "0")}
-            </span>
-          ) : null}
-          {currentFrame && (currentFrame.is_first || currentFrame.sequence_number === 1) ? (
-            <span className="px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-500/40 text-[11px] font-mono text-emerald-300">
-              PRIMER FRAME (INICIO)
-            </span>
-          ) : null}
-          {currentFrame && currentFrame.is_final ? (
-            <span className="px-2 py-0.5 rounded bg-emerald-900/85 border border-emerald-400/50 text-[11px] font-mono text-emerald-200">
-              ÚLTIMO FRAME (FIN DE SERIE)
-            </span>
-          ) : null}
-          {currentFrame && !currentFrame.person_present ? (
-            <span className="px-2 py-0.5 rounded bg-sky-950/80 border border-sky-500/40 text-[11px] font-mono text-sky-300">
-              Sin humano en este frame
-            </span>
-          ) : null}
-        </div>
       </div>
 
       <div className="p-3 bg-[#111723] border-t border-slate-800 space-y-2.5 shrink-0">

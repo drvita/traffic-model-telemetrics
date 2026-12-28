@@ -80,17 +80,17 @@ export function AppHeader({
   return (
     <header className="w-full bg-[#131A22] border-b border-[#1F2937] shrink-0 z-40">
       <div className="h-12 px-3 sm:px-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
           <Link
             href="/monitor"
-            className="flex items-center gap-2 font-mono font-bold text-xs sm:text-sm tracking-wider text-slate-100 uppercase shrink-0"
+            className="flex items-center gap-1.5 sm:gap-2 font-mono font-bold text-[11px] sm:text-sm tracking-wide sm:tracking-wider text-slate-100 uppercase min-w-0"
           >
-            <span className="relative flex h-2.5 w-2.5">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#06B6D4] opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#06B6D4]" />
             </span>
-            <ShieldAlert className="w-4 h-4 text-[#06B6D4]" aria-hidden="true" />
-            <span>SMART SURVEILLANCE</span>
+            <ShieldAlert className="w-4 h-4 text-[#06B6D4] shrink-0" aria-hidden="true" />
+            <span className="truncate">SMART SURVEILLANCE</span>
           </Link>
 
           <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-1">
@@ -115,9 +115,9 @@ export function AppHeader({
           </nav>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 whitespace-nowrap">
           <div
-            className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono ${wsBadge.box}`}
+            className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 rounded border text-[10px] sm:text-[11px] font-mono whitespace-nowrap ${wsBadge.box}`}
             title="Estado de conexión en tiempo real con central_server"
           >
             <span className={`h-2 w-2 rounded-full ${wsBadge.dot}`} />
