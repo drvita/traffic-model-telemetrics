@@ -10,7 +10,7 @@ description: >-
 # Architecture Reviewer — Orquestador del Ciclo Gobernado (`rec-cam`)
 
 ## Paso 0: Lectura Selectiva y Triage
-1. Lee `02-docs/INDEX.md` y abre solo los nodos relevantes (`edge-client.md`, `central-server.md`, `central-dashboard.md`, `eventos-y-websockets.md`).
+1. Lee `ARCHITECTURE.md`, `02-docs/INDEX.md` y abre solo los nodos relevantes (`edge-client.md`, `central-server.md`, `central-dashboard.md`, `eventos-y-websockets.md`).
 2. Verifica el `PLAN.md` y `RESPONSABILIDADES.md` del servicio correspondiente para asegurar que la tarea respeta la fase actual (Fase 1 HITL vs Fase 2 Biométrica).
 3. Confirma que la tarea clasifica como **Compleja** y asigna el siguiente identificador `SPEC-XXX-slug`.
 
@@ -57,6 +57,9 @@ Implementa la solución cumpliendo los estándares de calidad del repositorio y 
 
 ## Paso 4: Evaluador (Máximo 3 Intentos)
 1. Contrasta toda la evidencia real (tests, curl `/api/health`, `review-seguridad.md`, `review-ux-ui.md`) contra `spec.md` y documenta en `evaluacion.md`.
-2. Si falta un criterio: cambia a `DEVUELTO_A_BUILDER`, corrige y re-valida (incrementando `Intento actual: N / 3`).
-3. Si falla en el **3.º intento**: marca `REQUIERE_INTERVENCION_HUMANA`, detén el ciclo e informa al Ingeniero con el diagnóstico exacto.
-4. Si aprueba (`APROBADO`): actualiza el estado de `spec.md` a `APROBADO` y actualiza los aprendizajes/contratos en `02-docs/servicios/` y `02-docs/contratos/`.
+2. Si falta un criterio: cambia a `DEVUELTO_A_BUILDER`, corrige y re-valida (incrementando `Intento actual: N / 3`, sin commit).
+3. Si falla en el **3.º intento**: marca `REQUIERE_INTERVENCION_HUMANA`, detén el ciclo e informa al Ingeniero con el diagnóstico exacto (sin commit).
+4. Si aprueba (`APROBADO`) sin errores:
+   - Verifica `git status --short` para asegurar que `02-docs/`, `.env*`, `*.pt`, `*.onnx`, `central_server/storage/` y `edge_client/data/` no están en staging.
+   - Crea un **Conventional Commit** atómico solo con los archivos del SPEC (`git commit -m "<tipo>(<servicio>): <resumen> (SPEC-XXX)"`).
+   - Registra el hash del commit en `evaluacion.md`, marca `spec.md` como `APROBADO` y actualiza `02-docs/servicios/`, `02-docs/contratos/` y `02-docs/INDEX.md`.

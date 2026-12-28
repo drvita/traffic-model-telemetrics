@@ -5,6 +5,7 @@
 .env*
 !.env.example
 !edge_client/.env.example
+!central_server/.env.example
 
 # Entornos virtuales, Python y modelos pesados
 /venv/
